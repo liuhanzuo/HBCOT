@@ -1,0 +1,12 @@
+\section{Method}
+\label{sec:method}
+
+%% TODO, in this order:
+%% 3.1 write path: slot 0 from the backbone, slots 1..K-1 from a chained multi-token-prediction head,
+%%     no verification. State the head's shape (one decoder layer + fusion of the token embedding and
+%%     the backbone hidden state) and that it is initialised from the pretrained head.
+%% 3.2 read path: K tokens -> one history position through a low-rank reader; give the reader's form
+%%     and parameter count, and note that it starts as the residual (last-slot) reader.
+%% 3.3 adapters only at compressed positions; say why (Section 5 ablation).
+%% 3.4 training: distillation to the uncompressed teacher, per-word KL over both slots, one epoch.
+%% 3.5 serving: per-conversation session cache, prefix reuse, what is in the batch.
