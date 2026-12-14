@@ -28,11 +28,23 @@ $K$ tokens occupy one history position, and the loss on each axis is exactly exc
 on the write axis the conditional entropy of the $K$-th token given the prefix and the preceding
 slots, on the read axis the divergence between the predictive distribution under the compressed and
 the full state. This matters because such a loss is measurable per token, in nats, and can be
-compared with the resolution of an evaluation rather than argued about. It is also why compression
+compared with the resolution of an evaluation rather than argued about (Figure~\ref{fig:two-slots}). It is also why compression
 has room to work at all: a history position is vastly over-parameterized relative to the symbol it
 stores---a bf16 state of 5120 dimensions is 81{,}920 bits, the token it encodes at most
 $\log_2|V| \approx 17$---and a learned reader can recover the small subspace that the next layer
 actually uses.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figs/two_slots.pdf}
+  \caption{One turn of generation and the history it leaves behind. (a) Autoregressive decoding charges one
+  forward pass and one KV position per token. (b) With $K{=}2$ a single backbone forward pass writes two
+  tokens---the second from a chained multi-token-prediction head conditioned on the first slot's hidden
+  state---and the finished block is folded into a single history position by a learned reader. The write path
+  is not verified; both trained components are fit so that the folded position is sufficient for the next
+  forward pass.}
+  \label{fig:two-slots}
+\end{figure}
 
 We instantiate both axes on Qwen3.8-27B. With $K{=}2$ one forward writes two tokens, and the two
 occupy a single history position. Across SWE-bench Verified, GSM8K and two $\tau^2$-bench agent
