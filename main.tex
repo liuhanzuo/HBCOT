@@ -1,14 +1,70 @@
+%%%%%%%% ICML 2027 submission -- HBCOT %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Section sources live in sections/ so they can be written one at a time.
+%% Build: pdflatex main && bibtex main && pdflatex main && pdflatex main
 \documentclass{article}
-\usepackage{graphicx} % Required for inserting images
 
-\title{HBCOT}
-\author{Liu Hanzuo}
-\date{December 2026}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage{icml2027}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+%% Uncomment while drafting to leave margin notes; disable before submission.
+%\usepackage[textsize=tiny]{todonotes}
+
+\icmltitlerunning{High-Bandwidth Chain-of-Thought}
 
 \begin{document}
 
-\maketitle
+\twocolumn[
+  \icmltitle{High-Bandwidth Chain-of-Thought: \\ K-Token Block Decoding with Compressed History}
 
-\section{Introduction}
+  %% The style file strips author information for the blind submission unless
+  %% [accepted] is passed to icml2027.
+  \begin{icmlauthorlist}
+    \icmlauthor{Hanzuo Liu}{aff}
+  \end{icmlauthorlist}
+  \icmlaffiliation{aff}{Affiliation TBD}
+  \icmlcorrespondingauthor{Hanzuo Liu}{email TBD}
+  \icmlkeywords{block decoding, multi-token prediction, context compression, LLM agents}
+
+  \vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+%% TODO (two or three sentences): what is charged per token, what we decompose,
+%% what K=2 buys, and the bound that follows from reply share.
+\end{abstract}
+
+\input{sections/intro}
+\input{sections/method}
+\input{sections/setup}
+\input{sections/results}
+\input{sections/analysis}
+\input{sections/limitations}
+\input{sections/conclusion}
+
+\bibliography{refs}
+\bibliographystyle{icml2027}
 
 \end{document}
