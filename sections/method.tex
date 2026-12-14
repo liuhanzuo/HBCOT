@@ -1,12 +1,147 @@
 \section{Method}
 \label{sec:method}
 
-%% TODO, in this order:
-%% 3.1 write path: slot 0 from the backbone, slots 1..K-1 from a chained multi-token-prediction head,
-%%     no verification. State the head's shape (one decoder layer + fusion of the token embedding and
-%%     the backbone hidden state) and that it is initialised from the pretrained head.
-%% 3.2 read path: K tokens -> one history position through a low-rank reader; give the reader's form
-%%     and parameter count, and note that it starts as the residual (last-slot) reader.
-%% 3.3 adapters only at compressed positions; say why (Section 5 ablation).
-%% 3.4 training: distillation to the uncompressed teacher, per-word KL over both slots, one epoch.
-%% 3.5 serving: per-conversation session cache, prefix reuse, what is in the batch.
+A session is a token string the model reads and extends. Autoregressive decoding charges two prices for
+every token: one backbone forward pass to write it, and one key--value (KV) position to remember it. We
+change neither the string nor the model's output format, and decouple the two prices---$K$ tokens written
+per forward pass (the \emph{write} axis) and $K$ tokens stored per KV position (the \emph{read}
+axis). This section defines the two axes and the loss each one is trained against
+(Sections~\ref{sec:write} and~\ref{sec:read}), where the learned adapters sit
+(Section~\ref{sec:where}), how the three components are fit (Section~\ref{sec:train}), and what the
+serving stack does with them (Section~\ref{sec:serve}).
+
+\subsection{The write axis}
+\label{sec:write}
+
+At position $t$ the backbone $f$ returns $h_t = f(x_{\le t})$; slot~0 is the ordinary next-token
+distribution $p_0(\cdot\,|\,h_t) = \operatorname{softmax}(W_o h_t)$. Slots $i \ge 1$ come from a chained
+head $g$,
+\begin{equation}
+\begin{split}
+  &u_i = g\big(h_t,\, e_{i-1}\big), \qquad e_{i-1} = E[b_{i-1}],\\
+  &p_i(\cdot\,|\,h_t) = \operatorname{softmax}(W_o u_i),
+\end{split}
+  \label{eq:head}
+\end{equation}
+\begin{equation}
+  g(h,e) = \operatorname{Norm}\big(\mathrm{DecLayer}(W_f[\operatorname{Norm}(h);\operatorname{Norm}(e)])\big),
+  \label{eq:head-form}
+\end{equation}
+where $E$ is the shared embedding, $b_{i-1}$ is the token written in the previous slot, and
+$\operatorname{DecLayer}$ is one full-attention decoder layer. Every slot conditions on the same backbone
+state $h_t$; the chain through $e_{i-1}$ is what makes slot $i$ a prediction of token $t+i$ rather than a
+second draw at $t+1$. For $K{=}2$ the head is called once per forward pass---one decoder layer against the
+full backbone---and the head holds $424.7$M parameters. We initialise it from the multi-token-prediction
+head that ships with the backbone, so at the start of training slot~1 is already the model's own
+one-step-ahead prediction.
+
+What the write axis loses is the conditional entropy of the tokens inside the block that the prefix does
+not determine:
+\begin{equation}
+  \mathcal{L}_{\mathrm{write}}
+  = \mathbb{E}_{x}\frac{1}{K-1}\sum_{i=1}^{K-1}
+    \operatorname{KL}\!\big(p^{*}(\cdot\,|\,x_{\le t+i}) \,\big\|\, p_i(\cdot\,|\,h_t)\big),
+  \label{eq:write-loss}
+\end{equation}
+with $p^{*}$ the distribution of the uncompressed model on the same prefix. The expectation is over real
+trajectories, so the quantity is measurable per token and in nats, and it is zero exactly when the block's
+tokens are predictable from the prefix and the slots before them.
+
+This is where we depart from speculative decoding \cite{leviathan2023fast,chen2023accelerating}. A draft
+is accepted there only after the backbone verifies it, which buys exactness at the cost of a verification
+pass---roughly a second forward pass, and the reason speculative decoding's speedup is bounded by its
+acceptance rate. We do not verify: all $K$ tokens are kept as written. The distribution shifts, and
+\eqref{eq:write-loss} says by how much; for generated text it is small because the prefix already
+determines most of what the model is about to say (Section~\ref{sec:setup} measures it).
+
+\subsection{The read axis}
+\label{sec:read}
+
+A finished turn is cut into consecutive blocks of $K$ tokens. Where an autoregressive history gives each
+token its own position, a block history gives each block one position, whose input embedding is produced
+by a reader $\phi$:
+\begin{equation}
+\begin{aligned}
+  \tilde{E}(B) &= \operatorname{rmsnorm}\big([E[b_1];\dots;E[b_K]]\big),\\
+  \phi(B) &= E[b_K] + W_m\tilde{E}(B) + W_d\big(\sigma(W_g\tilde{E})\odot W_u\tilde{E}\big),
+\end{aligned}
+  \label{eq:reader}
+\end{equation}
+with $W_m$ and $W_d$ zero-initialised, so that at initialisation $\phi(B) = E[b_K]$: the reader starts as
+the last-token reader a block history would use without training, and training moves it away from that
+point only where doing so helps the next layer. At $K{=}2$ and $d{=}5120$ the reader holds $183.5$M
+parameters.
+
+The read loss is the divergence between what the model predicts with the full history and what it predicts
+once blocks are folded:
+\begin{equation}
+  \mathcal{L}_{\mathrm{read}}
+  = \mathbb{E}_{x}\frac{1}{T}\sum_{t}
+    \operatorname{KL}\!\big(p(\cdot\,|\,x_{\le t}) \,\big\|\, p(\cdot\,|\,\tilde{x}_{\le t})\big),
+  \label{eq:read-loss}
+\end{equation}
+where $\tilde{x}$ is the same string with finished blocks compressed. Unlike \eqref{eq:write-loss}, which
+is an entropy the block cannot supply, this is a mismatch the reader can in principle remove: the
+information is present in the block, and the question is whether one position is wide enough to pass it
+on.
+
+It is wide enough because a position is vastly over-parameterised relative to the symbol it stores. A
+$5120$-dimensional bf16 state is $81{,}920$ bits; the token it encodes needs at most
+$\log_2 |V| \approx 17$. The next layer consumes a small subspace of the state, and $\phi$ has only to put
+the block's content into that subspace.
+
+\subsection{Adapters at compressed positions}
+\label{sec:where}
+
+The reader changes what enters a position; a low-rank adapter centred on the compressed positions changes
+what the layer does with it. We add LoRA adapters ($r{=}64$, $\alpha{=}64$) to the query, key, value and
+output projections and to the gated MLP of every backbone layer, and apply them \emph{only} at positions
+that hold a compressed block; positions that hold ordinary tokens run the original policy. This keeps the
+two axes separate. If the adapters were active everywhere, \eqref{eq:read-loss} would compare two
+different models rather than two histories, and the capability the policy acquired in its own
+post-training would drift for reasons that have nothing to do with compression. The adapters hold
+$435.2$M parameters, the largest of the three components and the only one that touches the backbone.
+
+\subsection{Training}
+\label{sec:train}
+
+The teacher is the backbone with its two post-training adapters merged and the adapters off, decoding
+autoregressively; the student is the same frozen weights plus the head, the reader and the block
+adapters, replaying the same token string in the serving layout. Both see the same tokens, so the
+objective is a per-word divergence rather than a likelihood on different data:
+\begin{equation}
+\begin{aligned}
+  \mathcal{L} = \frac{1}{N}\sum_{n} \operatorname{KL}\!\big(&p^{*}(\cdot\,|\,x_{<n})\,\big\|\\
+  &p_{s(n)}(\cdot\,|\,h_{<n})\big),
+\end{aligned}
+  \label{eq:train}
+\end{equation}
+summed over the $N$ tokens of the assistant turns and weighted by the slot $s(n)$ that produced each one;
+slot~0 is supervised as well, because the adapters change the backbone's output at compressed positions.
+Tool responses and user text stay ordinary tokens: the read axis compresses the turns the model writes.
+
+The training set is $1000$ finished rollouts of the post-trained policies on SWE-Gym tasks, never on
+SWE-bench Verified. We take $125$ steps with Adam at $5\times10^{-5}$ with cosine decay and gradient
+accumulation of $8$---one pass over the data, about three hours on four B300s. On held-out rollouts the
+resulting checkpoint sits at $0.074$ and $0.101$ nats per token from the teacher for slots~0 and~1
+($0.083$ and $0.111$ at the pretrained start), with top-1 agreement of $95.6\%$ and $94.6\%$. The data are
+teacher-generated prefixes; Section~\ref{sec:analysis} returns to what changes when the student samples
+its own.
+
+\subsection{Serving}
+\label{sec:serve}
+
+The serving stack implements the two axes for agent sessions. Each conversation owns a session: the
+backbone cache over its context, a snapshot taken after the prompt prefill, and the token string itself.
+A new request that extends the stored prefix reuses the session and pays only for the new tokens; a
+request that diverges resets it. Within a turn the writer decodes $K$ tokens per forward pass and the
+reader is applied once, when the turn is finished, to turn it into blocks for the rest of the session.
+Tool responses and user text are ordinary tokens by default; a rule may compress them too
+(\texttt{--compress-tools}), optionally keeping the first and last tokens of each response as ordinary
+tokens, because a listing or a log states in its first lines what it found.
+
+Batching is across sessions: concurrent requests share a batch, each carries its own block
+configuration, and the session cache is what lets an agent's many calls per task pay for its context
+once. The reported runs do not use the confidence-based fallback that the stack supports (a block whose
+first slot is low-confidence is re-decoded autoregressively); it is an option for settings where the
+write loss turns out to be the binding one, and we return to it in Section~\ref{sec:analysis}.

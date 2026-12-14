@@ -16,15 +16,7 @@ and a cache position each, and carry almost nothing. Decoding is autoregressive,
 forward passes sets time-to-solution, and the size of the cache sets how much of a repository fits
 in context. Both are paid per token, whatever that token carries.
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=0.78\textwidth]{figs/tokens_vs_nats.pdf}
-  \caption{Where a SWE-bench trajectory's tokens are, and where its information is. The model's own
-  output is a fifth of the context and $0.4\%$ of its surprisal ($0.12$ nats per token, against
-  $8.0$ for tool output); the information sits in what the world writes, not in what the model
-  writes. The system prompt contributes $0.1\%$ of both and is omitted.}
-  \label{fig:share}
-\end{figure}
+
 
 Accelerators inherit this accounting. Speculative decoding drafts several tokens ahead and pays a
 verification pass so that the output distribution is preserved exactly
@@ -46,7 +38,7 @@ stores---a bf16 state of 5120 dimensions is 81{,}920 bits, the token it encodes 
 $\log_2|V| \approx 17$---and a learned reader can recover the small subspace that the next layer
 actually uses.
 
-\begin{figure}[t]
+\begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figs/two_slots.pdf}
   \caption{One turn of generation and the history it leaves behind. (a) Autoregressive decoding charges one
@@ -56,7 +48,7 @@ actually uses.
   is not verified; both trained components are fit so that the folded position is sufficient for the next
   forward pass.}
   \label{fig:two-slots}
-\end{figure}
+\end{figure*}
 
 We instantiate both axes on Qwen3.8-27B. With $K{=}2$ one forward writes two tokens, and the two
 occupy a single history position. Across SWE-bench Verified, GSM8K and two $\tau^2$-bench agent
@@ -86,3 +78,13 @@ session state.
 (iv) A negative result with a mechanism: tool-output compression discards information the model
 cannot regenerate, and its apparent cost depends on the training distribution rather than on the
 compression rule itself.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figs/tokens_vs_nats.pdf}
+  \caption{Where a SWE-bench trajectory's tokens are, and where its information is. The model's own
+  output is a fifth of the context and $0.4\%$ of its surprisal ($0.12$ nats per token, against
+  $8.0$ for tool output); the information sits in what the world writes, not in what the model
+  writes. The system prompt contributes $0.1\%$ of both and is omitted.}
+  \label{fig:share}
+\end{figure}
