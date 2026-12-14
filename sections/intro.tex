@@ -8,11 +8,23 @@
 
 Every token in a language model's context is charged the same price: one forward pass to write it,
 one position in the KV cache to remember it. For a chat turn this accounting is invisible. For an
-agent it is not. In a typical SWE-bench trajectory about seven tenths of the tokens the model reads
-are tool output---file contents, compiler errors, test logs---and only a fifth are the model's own
-words. Decoding is autoregressive, so the number of forward passes sets time-to-solution, and the
-size of the cache sets how much of a repository fits in context. Both are paid per token, whatever
-that token carries.
+agent it is not. In the SWE-bench trajectories we recorded, three fifths of the context is tool
+output---file contents, compiler errors, test logs---and a fifth is the model's own text
+(Figure~\ref{fig:share}). Measured as surprisal, tool output carries four fifths of the information
+and the model's own text less than half a percent: the tokens the model writes cost a forward pass
+and a cache position each, and carry almost nothing. Decoding is autoregressive, so the number of
+forward passes sets time-to-solution, and the size of the cache sets how much of a repository fits
+in context. Both are paid per token, whatever that token carries.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.78\textwidth]{figs/tokens_vs_nats.pdf}
+  \caption{Where a SWE-bench trajectory's tokens are, and where its information is. The model's own
+  output is a fifth of the context and $0.4\%$ of its surprisal ($0.12$ nats per token, against
+  $8.0$ for tool output); the information sits in what the world writes, not in what the model
+  writes. The system prompt contributes $0.1\%$ of both and is omitted.}
+  \label{fig:share}
+\end{figure}
 
 Accelerators inherit this accounting. Speculative decoding drafts several tokens ahead and pays a
 verification pass so that the output distribution is preserved exactly
