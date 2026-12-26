@@ -1,0 +1,77 @@
+% Figure 1: one turn of generation and the history it leaves behind, for autoregressive decoding and for K=2
+% block decoding. Standalone-compilable; the paper includes the PDF.
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,calc,decorations.pathreplacing,fit}
+\definecolor{modblue}{HTML}{BFD3EE}
+\definecolor{modblueedge}{HTML}{2F5B9E}
+\definecolor{trred}{HTML}{F3C4C4}
+\definecolor{trrededge}{HTML}{B03A3A}
+\definecolor{posgray}{HTML}{EDEDED}
+\definecolor{posedge}{HTML}{8A8A8A}
+\tikzset{
+  mod/.style={draw=modblueedge,fill=modblue,rounded corners=2pt,minimum height=8mm,align=center,font=\small},
+  trained/.style={draw=trrededge,fill=trred,rounded corners=2pt,minimum height=8mm,align=center,font=\small},
+  kvbox/.style={draw=posedge,fill=posgray,rounded corners=2pt,minimum height=8mm,align=center,font=\small},
+  arr/.style={-{Latex[length=2mm]},thick},
+  redarr/.style={-{Latex[length=2mm]},thick,draw=trrededge},
+  lab/.style={font=\footnotesize,text=black!65},
+  title/.style={font=\small\bfseries},
+  brace/.style={decorate,decoration={brace,amplitude=4pt,mirror},posedge,thick},
+}
+\begin{document}
+\begin{tikzpicture}[x=1mm,y=1cm]
+
+% ---------------------------------------------------------------- (a) autoregressive
+\node[title] at (35,8.3) {(a) autoregressive};
+\node[mod, minimum width=66mm] (bbA) at (35,7.3) {backbone layer};
+\node[kvbox, minimum width=10mm] (a1) at (16,5.6) {$t_1$};
+\node[kvbox, minimum width=10mm] (a2) at (35,5.6) {$t_2$};
+\node[kvbox, minimum width=10mm, dashed] (a3) at (54,5.6) {$t_3$};
+\draw[arr] (16,6.9) -- (a1.north);
+\draw[arr] (35,6.9) -- (a2.north);
+\draw[arr] (54,6.9) -- (a3.north);
+
+\node[kvbox, minimum width=10mm] (h1) at (16,2.6) {$t_1$};
+\node[kvbox, minimum width=10mm] (h2) at (35,2.6) {$t_2$};
+\node[kvbox, minimum width=10mm, dashed] (h3) at (54,2.6) {$t_3$};
+\draw[arr] (a1.south) -- (h1.north);
+\draw[arr] (a2.south) -- (h2.north);
+\draw[arr] (a3.south) -- (h3.north);
+\node[lab, rotate=90] at (6.4,2.6) {history};
+\draw[brace] (10.6,2.05) -- (59.4,2.05);
+\node[lab] at (35,1.15) {$3$ forwards $\rightarrow$ $3$ tokens in $3$ KV positions};
+
+% ---------------------------------------------------------------- (b) block decoding, K=2
+\node[title] at (160,8.3) {(b) block decoding, $K=2$};
+\node[mod, minimum width=88mm] (bbB) at (160,7.3) {backbone layer};
+\node[trained, minimum width=24mm] (mtp) at (166,5.95) {MTP head};
+\node[kvbox, minimum width=16mm] (b1) at (133,4.6) {$t_1$};
+\node[kvbox, minimum width=16mm] (b2) at (166,4.6) {$t_2$};
+\draw[arr] (133,6.9) -- (b1.north);
+\draw[redarr] (166,6.9) -- (mtp.north) node[lab,pos=0.5,anchor=west,xshift=1pt] {$h_1$};
+\draw[redarr] (b1.north east) -- (mtp.south west);
+\draw[redarr] (mtp.south) -- (b2.north);
+
+\node[draw=posedge,dashed,rounded corners=3pt,inner sep=4pt,
+      fit=(b1)(b2)] (blk) {};
+\node[lab, anchor=east] at (121.5,4.95) {slot 0};
+\node[lab, anchor=south west] at (170.5,4.95) {slot 1};
+
+\node[trained, minimum width=46mm] (rd) at (149.5,2.75) {reader};
+\draw[redarr] (149.5,3.85) -- (rd.north);
+\node[kvbox, minimum width=46mm] at (149.5,1.7) (phi) {$\phi(t_1,t_2)$};
+\draw[arr] (rd.south) -- (phi.north);
+\draw[brace] (125.4,1.35) -- (173.6,1.35);
+\node[lab] at (149.5,0.6) {$1$ forward $\rightarrow$ one block of $2$ tokens in $1$ KV position};
+
+% ---------------------------------------------------------------- legend
+\node[anchor=north] at (105,-0.15) {%
+\begin{tabular}{@{}ll@{\hspace{7mm}}ll@{}}
+\tikz[baseline=-0.6ex]\node[kvbox,minimum width=5mm,minimum height=3.6mm,inner sep=0pt]{}; & token / KV position &
+\tikz[baseline=-0.6ex]\node[mod,minimum width=5mm,minimum height=3.6mm,inner sep=0pt]{}; & frozen backbone \\
+\tikz[baseline=-0.6ex]\node[trained,minimum width=5mm,minimum height=3.6mm,inner sep=0pt]{}; & trained module &
+\tikz[baseline=-0.6ex]\node[kvbox,minimum width=5mm,minimum height=3.6mm,inner sep=0pt,dashed]{}; & later tokens \\
+\end{tabular}};
+\end{tikzpicture}
+\end{document}
